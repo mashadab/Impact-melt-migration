@@ -52,6 +52,7 @@ addpath('model_and_dependencies')
 o = struct('max_steps',10,'output_dir',fullfile(pwd,'Output','my_europa_run'));
 r = run_darcy_stokes_case('impact_melt_europa',o);
 % Use 'porosity_wave' for the Cartesian validation case.
+% Use 'impact_melt_titan' for Titan with Shigeru hc10 text initial data.
 ```
 
 Europa uses cylindrical coordinates, an impermeable base, and permeability
@@ -61,6 +62,7 @@ with `kc = 1.85e-8 m^2`, `run_Europa_until_depleted` runs until shell melt above
 z = 0 falls to 0.5% of its initial volume, subject to a safety step limit.
 
 See [the case setup](model_and_dependencies/S3_CASE_SWITCH_README.md),
+[Titan setup](model_and_dependencies/TITAN_S3_SETUP.md),
 [melt budget definitions](model_and_dependencies/EUROPA_MELT_BUDGET.md), and
 [research output schedule](model_and_dependencies/EUROPA_RESEARCH_OUTPUTS.md).
 For a separate research run from a frozen, commit-labelled source tree, use

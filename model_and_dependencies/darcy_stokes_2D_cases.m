@@ -31,10 +31,13 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
 % CHANGE NF-02 SOURCE: original lines 21-21; see NOFLOW_BASE_CHANGES.diff.
 
     % CASE KEY: only setup branches; flow/transport below are shared S3 code.
-    case_key = validatestring(case_key,{'porosity_wave','impact_melt_europa','centered_water'});
+    case_key = validatestring(case_key,{'porosity_wave','impact_melt_europa','impact_melt_titan','centered_water','controlled_sphere'});
     is_wave = strcmp(case_key,'porosity_wave');
     is_centered_water = strcmp(case_key,'centered_water');
     is_europa = strcmp(case_key,'impact_melt_europa');
+    is_titan = strcmp(case_key,'impact_melt_titan');
+    is_controlled = strcmp(case_key,'controlled_sphere');
+    is_impact = is_europa || is_titan || is_controlled;
     if nargin < 8, options = struct(); end
     if ~isfield(options,'output_dir')
         options.output_dir=fullfile(fileparts(mfilename('fullpath')),'..','Output',case_key);
@@ -53,7 +56,13 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     warning off; % matrix is close to singular due to viscosity contrast
     %% Load initial condition to be evolved
     % make ice shell thickness based on impact code passed from iSALE
-    if any([all(fn == '03321') all(fn == '03800') all(fn == '04304')])
+    if is_controlled
+        assert(~isempty(options.initial_condition_file),'Controlled sphere requires an initial-condition file.');
+        controlled_initial=load_controlled_sphere_initial_condition(options.controlled_case_id,options.initial_condition_file);
+        d=controlled_initial.length_scale_m;
+    elseif is_titan
+        d = 20e3; % retain Titan's original length scale; shell extends to 3*d
+    elseif any([all(fn == '03321') all(fn == '03800') all(fn == '04304')])
         d = 10*1e3; % ice shell thickness, m  
     elseif any([all(fn == '03314') all(fn == '03402') all(fn == '03400')])
         d = 20*1e3; % ice shell thickness, m
@@ -95,6 +104,9 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     % grav = 1.315; % Europa gravity, m/s^2 
     if ~is_wave
         rho_i = 920; grav = 1.315; % original Europa material parameters
+    end
+    if is_titan || is_controlled
+        grav = 1.352; % Titan setup; temperature reference remains 100 K
     end
     DT = T_b - T_t; % difference in temperature
     alpha = 1.6e-4; % thermal expansion coefficient, 1/K
@@ -210,6 +222,44 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         X<Grid.p.xmin+0.75*(Grid.p.xmax-Grid.p.xmin));
     phiOrig=sum(phiGr(:).*Grid.p.V)*d^2; % volume per metre of out-of-plane depth
 
+    elseif is_controlled
+    % Only initialization changes; the S3 flow and energy equations stay shared.
+    assert(controlled_initial.temperature_reference_K==T_t && controlled_initial.temperature_scale_K==DT);
+    assert(controlled_initial.melting_temperature_K==T_b);
+    Grid=controlled_initial.Grid;
+    grRes=Grid.p.Nx;ocTh=sum(Grid.p.yc<0);
+    [X,Y]=meshgrid(Grid.p.xc,Grid.p.yc);Xc=X(:);Yc=Y(:);
+    TGr=reshape(controlled_initial.T,Grid.p.Ny,Grid.p.Nx);
+    phiGr=reshape(controlled_initial.phi,Grid.p.Ny,Grid.p.Nx);
+    phiOrig=controlled_initial.melt_volume_integrated_m3;
+
+    elseif is_titan
+    % TITAN SETUP ONLY: original Shigeru hc10 text data, not the Wakita MAT.
+    init_dir=fullfile(fileparts(mfilename('fullpath')),'..','Shigeru_data');
+    phi_Shigeru=importdata(fullfile(init_dir,'hc10_melt_t0.dat')); % r,z [km], melt [%]
+    T_Shigeru=importdata(fullfile(init_dir,'hc10_temp_t0.dat')); % r,z [km], T [K]
+    Xmax=20e3; Ymax=60e3;
+    grRes=50; grZ=150; ocTh=grZ/5;
+    % Preserve the legacy interpolation samples and missing-data treatment.
+    [Xf,Yf]=meshgrid(linspace(0,Xmax/1e3,grRes),linspace(0,Ymax/1e3,grZ));
+    TGr=griddata(T_Shigeru(:,1),T_Shigeru(:,2),T_Shigeru(:,3),Xf,Yf);
+    phiGr=griddata(phi_Shigeru(:,1),phi_Shigeru(:,2),phi_Shigeru(:,3),Xf,Yf)/100;
+    phiGr(phiGr<0)=0;
+    phiGr(isnan(phiGr))=0;
+    TGr(isnan(TGr))=94; % Missing-data fill matches the Titan surface boundary
+    TGr=(TGr-T_t)/DT;
+    % Match the 20 km input width; the old xmax=1.5 stretched it to 30 km.
+    Gridp.xmin=0; Gridp.xmax=Xmax/d; Gridp.Nx=grRes;
+    Gridp.ymin=-(Ymax/d)/5; Gridp.ymax=Ymax/d; Gridp.Ny=grZ+ocTh;
+    Gridp.geom='cylindrical_rz';
+    Grid=build_stokes_grid_cyl(Gridp);
+    [X,Y]=meshgrid(Grid.p.xc,Grid.p.yc);
+    Xc=X(:); Yc=Y(:);
+    % Same lower-region initialization as the current Europa case.
+    TGr=[ones(ocTh,Grid.p.Nx);TGr]; % 273 K below z=0
+    phiGr=[zeros(ocTh,Grid.p.Nx);phiGr];
+    phiOrig=sum(phiGr(:).*Grid.p.V)*d^3;
+
     else
     %% build cylindirical grid for numerical solution
     % build grid
@@ -253,6 +303,9 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     T = TGr(:); %Making Temperature array from grid, N by 1
     phi = phiGr(:); %Making porosity array from grid, N by 1
     H = porNonH_fun(phi,T); %Dimensionless enthalpy array
+    if is_controlled
+        assert(max(abs(H-controlled_initial.H))<1e-12,'Controlled initial enthalpy changed during setup.');
+    end
 
     %%%%
     %initializing tracer with max conc. unity in a certain region
@@ -310,13 +363,22 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     closed_faces = unique(Param.H.dof_f_neu);
 
     else
-    % EUROPA: retain the original fixed cold surface, with a free basal enthalpy.
+    % IMPACT CASES: fixed cold surface, with a free basal enthalpy.
     % Material impermeability does not prescribe a basal melt fraction.
     Param = struct('H',{},'g',{},'dof_dir',{});
     Param(1).H = struct('dof_dir',{},'dof_f_dir',{},'g',{},'dof_neu',{},'dof_f_neu',{},'qb',{},'dof_out',{});
     Param.H(1).dof_dir = Grid.p.dof_ymax;
     Param.H(1).dof_f_dir = Grid.p.dof_f_ymax;
     Param.H(1).g = nonH_fun(0)*ones(numel(Grid.p.dof_ymax),1);
+    if is_titan
+        surface_nonT=(94-T_t)/DT;
+        Param.H(1).g=nonH_fun(surface_nonT)*ones(numel(Grid.p.dof_ymax),1);
+    end
+    if is_controlled
+        % T_t remains the nondimensional reference, while the actual lid uses T_ice.
+        surface_nonT=(controlled_initial.ice_temperature_K-T_t)/DT;
+        Param.H(1).g=nonH_fun(surface_nonT)*ones(numel(Grid.p.dof_ymax),1);
+    end
     Param.H(1).dof_neu = [Grid.p.dof_xmin;Grid.p.dof_xmax;Grid.p.dof_ymin];
     Param.H(1).dof_f_neu = [Grid.p.dof_f_xmin;Grid.p.dof_f_xmax;Grid.p.dof_f_ymin];
     Param.H(1).qb = [zeros(size(Grid.p.dof_xmin));zeros(size(Grid.p.dof_xmax));options.basal_heat_flux*ones(size(Grid.p.dof_ymin))];
@@ -383,11 +445,28 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         'boundary_abs_advective_heat','boundary_abs_conductive_heat'};
     result.boundary_description = 'closed, insulated top/base/sides; enthalpy and melt fraction free in all cells';
     result.case_key = case_key;
+    result.retain_full_field_history=options.retain_full_field_history;
     result.baseline = 'porosity_wave_2D_Jake_minimal.m';
     result.permeability_exponent=2;
     if ~is_wave, result.permeability_exponent=3; end
-    if is_europa
+    if is_impact
         result.boundary_description='impermeable material walls; fixed cold surface; prescribed basal heat flux; free basal enthalpy';
+    end
+    if is_titan
+        result.initial_condition_files={fullfile(init_dir,'hc10_melt_t0.dat'),fullfile(init_dir,'hc10_temp_t0.dat')};
+        result.surface_temperature_K=94;
+        result.gravity_m_s2=grav;
+    end
+    if is_controlled
+        result.initial_condition_files={options.initial_condition_file};
+        result.controlled_case_id=options.controlled_case_id;
+        result.surface_temperature_K=controlled_initial.ice_temperature_K;
+        result.gravity_m_s2=grav;
+        result.shell_thickness_m=controlled_initial.shell_thickness_m;
+        result.lower_layer_thickness_m=controlled_initial.lower_layer_thickness_m;
+        result.grid_spacing_m=controlled_initial.grid_spacing_m;
+        result.full_field_storage='Separate states/state_XXXXXXXX.mat files; in-memory full-field history optional.';
+        result.boundary_description='impermeable free-slip material walls; surface held at selected ambient ice temperature; insulated sides and bottom';
     end
     result.enthalpy_dirichlet_count = numel(Param.H.dof_dir);
     result.correct_head_reference=options.correct_head_reference;
@@ -396,7 +475,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     cumulative_heat_input = 0; % diagnostics only; no change to time evolution
     result.output_file = fullfile(options.output_dir,sprintf('noflow_kc_%0.3e.mat',kc));
     result = nf_snapshot(result,0,0,T,phi,H,Grid,d,DT,T_t);
-    if is_europa
+    if is_impact
         result.melt_budget=europa_melt_budget([],phi,Grid.p,d,0,0,[]);
         phiOrig=result.melt_budget.initial_volume_m3(2); % actual initialized shell melt
         result.initial_shell_melt_m3=phiOrig;
@@ -412,7 +491,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         result.history=result.history([],:);
         result.final_state=struct('H',H,'T_dimensionless',T,'phi',phi,'Grid',Grid);
         save(result.output_file,'result');
-        if is_europa, writetable(result.melt_budget.history,fullfile(options.output_dir,'melt_budget.csv')); end
+        if is_impact, writetable(result.melt_budget.history,fullfile(options.output_dir,'melt_budget.csv')); end
         return; % initialization only: no flow solve or time advancement
     end
     run_timer = tic;
@@ -420,7 +499,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     next_output_year=options.snapshot_interval_years;
     requested_snapshot_index=1;
     stop_requested=false;
-    if is_europa
+    if is_impact
         last_snapshot_shell_melt=result.melt_budget.liquid_volume_m3(end,2);
         last_snapshot_delivery=result.melt_budget.delivered_net_m3(end);
         last_snapshot_depth=result.melt_budget.penetration_depth_km(end);
@@ -429,6 +508,10 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     
     %% temporal evolution
     for i = 1:options.max_steps
+        if is_titan
+            check_titan_finite(struct('enthalpy',H,'temperature',T,'melt_fraction',phi), ...
+                'before_flow',i,tTot,kc,options.output_dir);
+        end
 % END CHANGE NF-07
         
         % calculate porosity from enthalpy
@@ -480,6 +563,10 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         % merge temperature and melt fraction viscosities
         viscVec = barrViscPhase(tempVec,phiVec,barrViscPhi); %%%% effective solid visc;
         viscVec(isnan(viscVec)) = 0; %Due to mean, 1/0 appear at corners so making them 0
+        if is_titan
+            check_titan_finite(struct('effective_viscosity',viscVec), ...
+                'viscosity',i,tTot,kc,options.output_dir);
+        end
         viscMat = spdiags(viscVec,0,length(viscVec),length(viscVec));
         
         %%%%
@@ -529,8 +616,16 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         %     Dp,Zp];
         L = [tau+ Gp * Zd * Dp,    -Gp;                 %Darcy-Stokes
            Dp,                    -Dp * Pi_1* Kdprime * Gp];
+        if is_titan
+            % The solver removes constrained boundary rows and columns.
+            check_titan_finite(struct('matrix',N'*L*N,'forcing',N'*fs), ...
+                'flow_coefficients',i,tTot,kc,options.output_dir);
+        end
         % solve for flow velocities
         u = solve_lbvp(L,fs,B,Param.g,N);
+        if is_titan
+            check_titan_finite(struct('solution',u),'flow_solution',i,tTot,kc,options.output_dir);
+        end
         vx = u(1:Grid.p.Nfx);
         vy = u(Grid.p.Nfx+1:(Grid.p.Nfx+Grid.p.Nfy));
         vm = [vx;vy];       %velocity of the solid phase, m/s
@@ -548,6 +643,10 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
 % CHANGE NF-09 SOURCE: original lines 396-396; see NOFLOW_BASE_CHANGES.diff.
         p_head = p; % preserve the solved pressure head for all Darcy fluxes
         qr = -Pi_1 * Kdprime * (Gp * p_head);
+        if is_titan
+            check_titan_finite(struct('ice_velocity',vm,'water_velocity',vf,'darcy_flux',qr,'pressure_head',p_head), ...
+                'flow_fields',i,tTot,kc,options.output_dir);
+        end
         p = p_head - (rho_f/rho_i) * Pi_5 * Y(:);  %Calculating fluid from overall pressure  %%%%
 % END CHANGE NF-09
         vfmax= max(abs(vf)); %largest solid velocity        
@@ -589,6 +688,9 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
                 max(0,(options.final_years-tTot)*3.154e7/t_c)]);
         end
 
+        if is_titan
+            check_titan_finite(struct('time_step',dt),'time_step',i,tTot,kc,options.output_dir);
+        end
         %% Advection of enthalpy, diffusion of temperature
         %AH = build_adv_op(vm,H,dt,Gp,Grid.p,Param.H,'mc')*H; %Upwinding the enthalpy from center to faces
         %Old approach (do not average)
@@ -634,6 +736,9 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         L_T_E_H = H - dt*(Dp*AH);         %Linear operator of heat advection
         RHS_T = L_T_E_H + L_T_E_T*T + (fn_H)*dt; %RHS of enthalpy balance
         H = solve_lbvp(L_T_I,RHS_T,BH,Param.H.g,NH); %time marching the enthalpy equation
+        if is_titan
+            check_titan_finite(struct('enthalpy',H),'enthalpy_update',i,tTot,kc,options.output_dir);
+        end
         % Diagnostics: account for prescribed heat and surface thermostat exchange.
         cumulative_heat_input = cumulative_heat_input + dt*sum(fn_H.*Grid.p.V) ...
             + sum((H(Param.H.dof_dir)-RHS_T(Param.H.dof_dir)).*Grid.p.V(Param.H.dof_dir));
@@ -724,7 +829,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
             netMelt=[netMelt phiRem]; phiFracRem=[phiFracRem phiRem/phiOrig];
 
         else
-            % Europa volume budgets: shell z>=0; delivery plane exactly z=0.
+            % Impact volume budgets: shell z>=0; delivery plane exactly z=0.
             tTot=tTot+dt*t_c/(3.154e7);
             tVec=[tVec tTot];
             result.melt_budget=europa_melt_budget(result.melt_budget,phi,Grid.p,d,tTot,dt,liquid_flux_diagnostic);
@@ -745,7 +850,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         fb = Grid.p.dof_f_ymin;
         ft = Grid.p.dof_f_ymax;
         conductive = -kappaFace*(Gp*T);
-        if is_europa, conductive(fb)=options.basal_heat_flux; end
+        if is_impact, conductive(fb)=options.basal_heat_flux; end
         enthalpy_now = sum(H.*Grid.p.V);
         energy_error = enthalpy_now-result.initial_enthalpy_total-cumulative_heat_input;
         if i>size(result.history,1)
@@ -763,7 +868,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
             fprintf('no-flow kc=%g step=%d/%d t=%.6g yr wall=%.1fs T=[%.6g %.6g] base_phi=[%.6g %.6g] E_error=%.3g\n', ...
                 kc,i,options.max_steps,tTot,toc(run_timer),min(T)*DT+T_t,max(T)*DT+T_t, ...
                 min(phi(Grid.p.dof_ymin)),max(phi(Grid.p.dof_ymin)),energy_error);
-            if is_europa
+            if is_impact
                 fprintf('shell_melt=%.9g km3 remaining_fraction=%.9g target_fraction=%.9g delivered_net=%.9g km3 refrozen_net_shell=%.9g km3\n', ...
                     phiRem/1e9,phiFracRem(end),options.remaining_melt_fraction,phiDrain1/1e9,result.melt_budget.refrozen_net_m3(end,2)/1e9);
             end
@@ -773,7 +878,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
             && tTot>=options.snapshot_years(requested_snapshot_index);
         periodic_step_due=isfinite(options.snapshot_every_steps) && mod(i,options.snapshot_every_steps)==0;
         diagnostic_snapshot_due=false;
-        if is_europa
+        if is_impact
             depth_now=result.melt_budget.penetration_depth_km(end);
             volume_change=max(abs(phiRem-last_snapshot_shell_melt),abs(phiDrain1-last_snapshot_delivery))/phiOrig;
             depth_change=abs(depth_now-last_snapshot_depth);
@@ -788,11 +893,11 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
             end
             next_output_year=tTot+options.snapshot_interval_years;
             result = nf_snapshot(result,i,tTot,T,phi,H,Grid,d,DT,T_t);
-            if is_europa && options.save_state_snapshots
+            if is_impact && options.save_state_snapshots
                 save_Europa_state(options.output_dir,i,tTot,tTot-dt*t_c/3.154e7, ...
                     T,phi,H,Grid,d,DT,T_t,vm,vf,qr,p_head,p,overpressure,eta_0,D_T,kc,nn);
             end
-            if is_europa
+            if is_impact
                 last_snapshot_shell_melt=phiRem;
                 last_snapshot_delivery=phiDrain1;
                 last_snapshot_depth=depth_now;
@@ -803,7 +908,14 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
             stop_requested=record_centered_water_step(options,i,tTot,diagnostic_flow_time, ...
                 diagnostic,T,Grid,d,energy_error,result.initial_enthalpy_total,result.steps(end)==i);
         end
+        if is_controlled && ~isempty(options.stop_file) && isfile(options.stop_file)
+            stop_requested=true;
+        end
         if any(~isfinite(H)) || any(~isfinite(T)) || any(~isfinite(phi)) || min(T)*DT+T_t <= 0
+            if is_titan
+                check_titan_finite(struct('enthalpy',H,'temperature',T,'melt_fraction',phi), ...
+                    'phase_update',i,tTot,kc,options.output_dir);
+            end
             result.status = 'failed';
             result.failure_message = 'Non-finite state or non-positive absolute temperature.';
             break;
@@ -813,7 +925,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         if i==1 || mod(i,options.checkpoint_steps)==0
             save(fullfile(options.output_dir,'checkpoint.mat'),'H','T','phi','Grid', ...
                 'tTot','i','d','options','-v7.3');
-            if is_europa
+            if is_impact
                 progress=struct('step',i,'time_years',tTot,'melt_remaining_m3',phiRem, ...
                     'remaining_fraction',phiFracRem(end),'target_fraction',options.remaining_melt_fraction, ...
                     'delivered_net_m3',phiDrain1,'refrozen_net_shell_m3',result.melt_budget.refrozen_net_m3(end,2));
@@ -826,7 +938,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         % condition for ending simulation
         if options.stop_on_melt_loss && ((is_wave && (phiFracRem(end)<termFrac || i>10000)) ...
                 || (~is_wave && phiFracRem(end)<=options.remaining_melt_fraction))
-            if is_europa, result.stop_reason='melt_depleted'; end
+            if is_impact, result.stop_reason='melt_depleted'; end
             %  point
             save([options.output_dir filesep fn '_eta0_' num2str(log10(eta_0)) '_Ea_' num2str(E_a/1e3) '_output_' num2str(i) 'kc' num2str(kc) 'C.mat'],...
                 'Tplot','phi','Grid','phiDrain1Vec','phiDrain2Vec','phiOrig','tVec',...
@@ -1201,7 +1313,7 @@ end % optional legacy video
     if isfinite(options.final_years) && tTot<options.final_years-1e-10 && ~strcmp(result.status,'failed')
         result.status='step_limit';
     end
-    if is_europa && options.stop_on_melt_loss && ~strcmp(result.status,'failed')
+    if is_impact && options.stop_on_melt_loss && ~strcmp(result.status,'failed')
         result.remaining_shell_melt_fraction=phiFracRem(end);
         result.depletion_reached=phiFracRem(end)<=options.remaining_melt_fraction;
         if result.depletion_reached
@@ -1234,12 +1346,12 @@ end % optional legacy video
     result.max_boundary_advective_heat_flux = max(result.history(:,22));
     result.max_boundary_conductive_heat_flux = max(result.history(:,23));
     result.max_enthalpy_balance_error = max(abs(result.history(:,11)));
-    if is_europa && options.save_state_snapshots
+    if is_impact && options.save_state_snapshots
         save_Europa_state(options.output_dir,i,tTot,tTot-dt*t_c/3.154e7, ...
             T,phi,H,Grid,d,DT,T_t,vm,vf,qr,p_head,p,overpressure,eta_0,D_T,kc,nn);
     end
     save(result.output_file,'result');
-    if is_europa, writetable(result.melt_budget.history,fullfile(options.output_dir,'melt_budget.csv')); end
+    if is_impact, writetable(result.melt_budget.history,fullfile(options.output_dir,'melt_budget.csv')); end
     fprintf('FINISHED no-flow kc=%g steps=%d status=%s T=[%.9g %.9g] base_phi=[%.6g %.6g] E_error=%.3g\n', ...
         kc,i,result.status,min(T)*DT+T_t,max(T)*DT+T_t, ...
         min(phi(Grid.p.dof_ymin)),max(phi(Grid.p.dof_ymin)),result.max_enthalpy_balance_error);
@@ -1252,6 +1364,7 @@ function options = nf_options(options)
 defaults = struct('snapshot_years',[],'save_state_snapshots',false,'initial_only',false,'basal_heat_flux',0,'correct_head_reference',true,'use_actual_conductivity_timestep',true,'final_years',Inf,'snapshot_interval_years',Inf,'checkpoint_steps',100, ...
     'snapshot_every_steps',Inf,'snapshot_melt_fraction_change',Inf,'snapshot_depth_change_km',Inf, ...
     'max_steps',1000,'snapshot_steps',[0 100 250 500 1000], ...
+    'initial_condition_file','','controlled_case_id','base','retain_full_field_history',true,'stop_file','', ...
     'legacy_outputs',false,'evolve_tracers',false,'stop_on_melt_loss',false,'remaining_melt_fraction',0.005, ...
     'output_dir',fullfile(fileparts(mfilename('fullpath')),'..','Output','s3_minimal'));
 names = fieldnames(defaults);
@@ -1264,6 +1377,7 @@ validateattributes(options.basal_heat_flux,{'numeric'},{'scalar','real','finite'
 validateattributes(options.max_steps,{'numeric'},{'scalar','integer','positive'});
 validateattributes(options.use_actual_conductivity_timestep,{'logical'},{'scalar'});
 validateattributes(options.save_state_snapshots,{'logical'},{'scalar'});
+validateattributes(options.retain_full_field_history,{'logical'},{'scalar'});
 validateattributes(options.snapshot_every_steps,{'numeric'},{'scalar','real','positive'});
 if isfinite(options.snapshot_every_steps),validateattributes(options.snapshot_every_steps,{'numeric'},{'integer'});end
 validateattributes(options.snapshot_melt_fraction_change,{'numeric'},{'scalar','real','positive'});
@@ -1277,6 +1391,7 @@ end
 
 function result = nf_snapshot(result,step,time,T,phi,H,Grid,d,DT,T_t)
 cols=[floor((Grid.p.Nx+1)/2) ceil((Grid.p.Nx+1)/2)];
+if strcmp(result.case_key,'controlled_sphere'),cols=[1 1];end
 left=(cols(1)-1)*Grid.p.Ny+(1:Grid.p.Ny);
 right=(cols(2)-1)*Grid.p.Ny+(1:Grid.p.Ny);
 result.x_km=mean(Grid.p.xc(cols))*d/1000;
@@ -1290,9 +1405,11 @@ result.H(:,end+1)=(H(left)+H(right))/2;
 if ~isfield(result,'full_phi')
     result.full_phi=[]; result.full_T_K=[]; result.full_H=[];
 end
-result.full_phi(:,end+1)=phi;
-result.full_T_K(:,end+1)=T*DT+T_t;
-result.full_H(:,end+1)=H;
+if result.retain_full_field_history
+    result.full_phi(:,end+1)=phi;
+    result.full_T_K(:,end+1)=T*DT+T_t;
+    result.full_H(:,end+1)=H;
+end
 result.Grid=Grid;
 result.length_scale_m=d;
 end

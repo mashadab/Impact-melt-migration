@@ -1,4 +1,9 @@
-# One solver, two case keys
+# One solver, five case keys
+
+Titan is available as `impact_melt_titan` using the same corrected solver and
+a 94 K fixed surface, Shigeru hc10 text initial data, and the Titan domain
+and gravity. See [Titan setup](TITAN_S3_SETUP.md) for the domain, surface
+temperature, interpolation and short-run verification.
 
 Update, 24 October 2026: the same solver now also accepts `centered_water` for
 the closed Cartesian water-over-ice test. See
@@ -10,7 +15,11 @@ and inserting if/else setup branches. It was not rewritten from scratch.
 The original S3 source remains untouched. `S3_CASE_SWITCH.diff` is the complete
 source diff; `S3_CASE_SWITCH_PROVENANCE.json` records the original SHA-256.
 
-The full block from buoyancy evaluation through the flow matrix/solve, pressure
+Titan additionally rejects NaN and Inf values before transport and stops its queue
+on failure. Its 100 K temperature reference, original corner averaging and linear
+solver are retained. The controlled_sphere setup uses separate saved initial states.
+
+The original block from buoyancy evaluation through the flow matrix/solve, pressure
 head and Darcy flux, timestep, conductivity, and enthalpy transport is identical
 to S3. The sparse Stokes operator helper is also identical. There is one shared
 pressure correction: `fsVec=fsVec+(Pi_5+Ra)*ones(size(fsVec));`, enabled by default,

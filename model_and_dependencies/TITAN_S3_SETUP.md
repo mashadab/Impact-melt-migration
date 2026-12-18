@@ -44,9 +44,10 @@ grid used xmax=1.5, or 30 km. This setup uses xmax=20 km/d to avoid stretching
 the input radially.
 
 The shared Titan case prescribes **94 K** at the top. Europa remains at 100 K.
-The dimensionless reference remains 100 K and the temperature interval remains
-173 K. Only the Titan surface boundary changes. Missing initial temperatures
-also use 94 K. All material walls
+Titan uses T_t = 94 K and DT = 273 - 94 = 179 K throughout the existing
+nondimensionalization, enthalpy and viscosity conversions. The separate boundary
+override is removed. Europa retains T_t = 100 K and DT = 173 K. Missing initial
+Titan temperatures also use 94 K. All material walls
 are impermeable with free-slip solid flow. Enthalpy has a fixed cold top
 and insulated sides/base; basal enthalpy and melt evolve freely. The same
 optional `basal_heat_flux` as Europa is supported, defaulting to zero.
@@ -91,9 +92,9 @@ are retained for diagnosis and do not provide automatic restart.
 
 ## Stop on NaN or Inf
 
-The original corner averaging and linear solver are retained. Changing the
-surface boundary alone does not establish that the previously observed
-corner-temperature overflow has been eliminated.
+The original corner averaging and linear solver are retained. With Titan
+T_t = 94 K, cells at or above 94 K have nonnegative dimensionless temperature.
+The rerun retains nonfinite detection to verify the entire trajectory.
 
 check_titan_finite rejects nonfinite effective viscosities, reduced flow
 matrices and forcing, solutions, velocities, Darcy flux, pressure head,

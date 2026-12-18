@@ -95,6 +95,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     %% Set physical parameters and make dimensionless scales
     % physical parameters for ice
     T_t = 100; % surface temperature, K
+    if is_titan, T_t = 94; end
     a = 185; % ice specific heat parameter
     b = 7.037; % ice specific heat parameter
     T_b = 273; % melting temperature, K
@@ -106,7 +107,7 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
         rho_i = 920; grav = 1.315; % original Europa material parameters
     end
     if is_titan || is_controlled
-        grav = 1.352; % Titan setup; temperature reference remains 100 K
+        grav = 1.352; % Titan and idealized sphere gravity
     end
     DT = T_b - T_t; % difference in temperature
     alpha = 1.6e-4; % thermal expansion coefficient, 1/K
@@ -370,10 +371,6 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     Param.H(1).dof_dir = Grid.p.dof_ymax;
     Param.H(1).dof_f_dir = Grid.p.dof_f_ymax;
     Param.H(1).g = nonH_fun(0)*ones(numel(Grid.p.dof_ymax),1);
-    if is_titan
-        surface_nonT=(94-T_t)/DT;
-        Param.H(1).g=nonH_fun(surface_nonT)*ones(numel(Grid.p.dof_ymax),1);
-    end
     if is_controlled
         % T_t remains the nondimensional reference, while the actual lid uses T_ice.
         surface_nonT=(controlled_initial.ice_temperature_K-T_t)/DT;
@@ -454,7 +451,9 @@ function result = darcy_stokes_2D_cases(case_key,fn,eta_0,E_a,kc,test,simple_tes
     end
     if is_titan
         result.initial_condition_files={fullfile(init_dir,'hc10_melt_t0.dat'),fullfile(init_dir,'hc10_temp_t0.dat')};
-        result.surface_temperature_K=94;
+        result.surface_temperature_K=T_t;
+        result.temperature_reference_K=T_t;
+        result.temperature_scale_K=DT;
         result.gravity_m_s2=grav;
     end
     if is_controlled

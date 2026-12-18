@@ -12,6 +12,7 @@ r=run_darcy_stokes_case('impact_melt_titan',o);
 assert(strcmp(r.status,'initialized') && r.completed_steps==0 && r.time_years==0);
 assert(strcmp(r.Grid.p.geom,'cylindrical_rz') && isequal(r.mesh,[50 180]));
 assert(r.length_scale_m==20e3 && r.surface_temperature_K==94 && r.gravity_m_s2==1.352);
+assert(r.temperature_reference_K==94 && r.temperature_scale_K==179);
 assert(r.permeability_exponent==3 && r.kc==1.85e-8);
 assert(r.correct_head_reference && r.use_actual_conductivity_timestep);
 assert(r.enthalpy_dirichlet_count==50);
@@ -37,9 +38,9 @@ assert(abs(r.initial_shell_melt_m3/expected_melt-1)<1e-12);
 assert(r.melt_budget.interface_z_m==0 && r.melt_budget.initial_volume_m3(3)==0);
 initial_shell_melt_km3=expected_melt/1e9;
 % Report the input's thermodynamic adjustment separately from transport.
-cpi=185+7.037*273;mix=1000*334e3/(920*cpi*173);
+cpi=185+7.037*273;mix=1000*334e3/(920*cpi*r.temperature_scale_K);
 [~,phase_phi]=enthMelt(r.final_state.H,mix,@(h)h+1,@(h)h/mix, ...
-    @(h)h*(920*cpi)/(1000*4186)-334e3/(173*4186)+1);
+    @(h)h*(920*cpi)/(1000*4186)-334e3/(r.temperature_scale_K*4186)+1);
 phase_recovered_initial_shell_melt_km3=sum(phase_phi(shell).*G.V(shell))*d^3/1e9;
 
 o.initial_only=false;o.output_dir=fullfile(out,'three_steps');

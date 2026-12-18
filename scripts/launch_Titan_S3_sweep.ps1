@@ -142,9 +142,10 @@ try
  assert(initial.permeability_exponent==3 && initial.correct_head_reference && initial.use_actual_conductivity_timestep);
  assert(strcmp(initial.Grid.p.geom,'cylindrical_rz') && isequal(initial.mesh,[50 180]));
  assert(initial.gravity_m_s2==1.352 && initial.surface_temperature_K==94);
+ assert(initial.temperature_reference_K==94 && initial.temperature_scale_K==179);
  [~,z]=meshgrid(initial.Grid.p.xc,initial.Grid.p.yc);
  assert(all(initial.final_state.phi(z(:)<0)==0));
- assert(all(abs(initial.final_state.T_dimensionless(z(:)<0)*173+100-273)<1e-10));
+ assert(all(abs(initial.final_state.T_dimensionless(z(:)<0)*179+94-273)<1e-10));
  assert(abs(initial.initial_shell_melt_m3/1e9-232.33773297246157)<1e-8);
  verification=struct('passed',true,'case_key',initial.case_key,'kc_m2',initial.kc,'nn',3,'mesh',initial.mesh, ...
   'initial_shell_melt_km3',initial.initial_shell_melt_m3/1e9,'executable',which('darcy_stokes_2D_cases'));

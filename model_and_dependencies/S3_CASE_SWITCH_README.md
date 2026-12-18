@@ -16,8 +16,8 @@ The original S3 source remains untouched. `S3_CASE_SWITCH.diff` is the complete
 source diff; `S3_CASE_SWITCH_PROVENANCE.json` records the original SHA-256.
 
 Titan additionally rejects NaN and Inf values before transport and stops its queue
-on failure. Its 100 K temperature reference, original corner averaging and linear
-solver are retained. The controlled_sphere setup uses separate saved initial states.
+on failure. Titan uses a 94 K temperature reference and a 179 K temperature scale.
+Its original corner averaging and linear solver are retained. The controlled_sphere setup uses separate saved initial states.
 
 The original block from buoyancy evaluation through the flow matrix/solve, pressure
 head and Darcy flux, timestep, conductivity, and enthalpy transport is identical

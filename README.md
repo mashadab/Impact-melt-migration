@@ -4,7 +4,7 @@
 
 An impact can leave a pool of liquid water near the surface of an icy moon. As the surrounding ice deforms, the pool can sink and liquid can percolate through partially molten ice. This MATLAB model follows both processes alongside heat transport and refreezing. Its melt budget tracks how much liquid remains in the ice shell and how much crosses the shell base.
 
-[Supplementary videos](#supplementary-videos) · [Model and inputs](#model-and-inputs) · [MATLAB options](#matlab-options) · [Results](#results) · [Example runs](#example-runs)
+[Supplementary videos](#supplementary-videos) , [Model and inputs](#model-and-inputs) , [MATLAB options](#matlab-options) , [Results](#results) , [Example runs](#example-runs)
 
 ## Supplementary videos
 
@@ -12,19 +12,13 @@ The animations show saved simulations at permeability coefficients of **1.85 × 
 
 ### SI_Video1 - Manannán crater, Europa
 
-<!-- Drop SI_Video1.mp4 here and place the generated GitHub attachment URL on its own line below this comment. -->
-
-
-
-[Download SI_Video1.mp4](https://github.com/mashadab/Impact-melt-migration/releases/download/paper-companion/SI_Video1.mp4)
+https://github.com/user-attachments/assets/ff8ca697-3fcf-410b-8e23-c26376130590
 
 ### SI_Video2 - Selk crater, Titan
 
-<!-- Drop SI_Video2.mp4 here and place the generated GitHub attachment URL on its own line below this comment. -->
+https://github.com/user-attachments/assets/dadd7154-0866-4ddb-80a4-94be5c32ebb4
 
-[![Selk simulations at low and high permeability](src/previews/titan.png)](https://github.com/mashadab/Impact-melt-migration/releases/download/paper-companion/SI_Video2.mp4)
 
-[Download SI_Video2.mp4](https://github.com/mashadab/Impact-melt-migration/releases/download/paper-companion/SI_Video2.mp4)
 
 ## Model and inputs
 
@@ -73,13 +67,13 @@ The budget uses the face at elevation zero as the shell base. Positive delivery 
 
 **Authors** - Mohammad Afzal Shadab, Steven D. Vance, Elizabeth A. Silber, Alvaro P. Crosta, Evan Carnahan, Jacob S. Jordan, and Marc Andre Hesse
 
-**License** · [MIT](LICENSE)
+**License** - [MIT](LICENSE)
 
 ## Example runs
 
 Run the examples from the repository folder in MATLAB. The short step limits make it easy to inspect each setup. The supplementary videos show the full archived simulations.
 
-### Europa · Manannán and an alternate impact geometry
+### Europa - Manannán and an alternate impact geometry
 
 Run Manannán at the two permeability coefficients shown in SI_Video1. The third call selects a different bundled Europa impact.
 
@@ -92,7 +86,7 @@ europa_other = impact_melt_migration('impact_melt_europa', ...
     fn='03314', max_steps=3);
 ```
 
-### Titan · Selk
+### Titan - Selk
 
 Run Selk at the two permeability coefficients shown in SI_Video2.
 

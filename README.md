@@ -10,15 +10,15 @@ An impact can leave a pool of liquid water near the surface of an icy moon. As t
 
 The animations show saved simulations at permeability coefficients of **1.85 × 10⁻¹⁶ m²** and **1.85 × 10⁻⁸ m²**. The two panels in each video start from the same impact. The time above each panel is its own elapsed simulation time. Blue shading shows melt fraction, grayscale shows temperature, and streamlines are confined to dry shell ice. The histories track the volume of melt in the shell and the depth it has reached.
 
-### SI_Video1 · Manannán crater, Europa
+### SI_Video1 - Manannán crater, Europa
 
 <!-- Drop SI_Video1.mp4 here and place the generated GitHub attachment URL on its own line below this comment. -->
 
-[![Manannán simulations at low and high permeability](src/previews/europa.png)](https://github.com/mashadab/Impact-melt-migration/releases/download/paper-companion/SI_Video1.mp4)
+
 
 [Download SI_Video1.mp4](https://github.com/mashadab/Impact-melt-migration/releases/download/paper-companion/SI_Video1.mp4)
 
-### SI_Video2 · Selk crater, Titan
+### SI_Video2 - Selk crater, Titan
 
 <!-- Drop SI_Video2.mp4 here and place the generated GitHub attachment URL on its own line below this comment. -->
 
@@ -71,7 +71,7 @@ The [bundled Europa impact IDs](src/data/europa) are `03313`, `03314`, `03321`, 
 
 The budget uses the face at elevation zero as the shell base. Positive delivery is net downward liquid transport across that face. The melt front is the lowest shell cell with a melt fraction of at least $10^{-3}$. An initialization-only call returns the starting thermal and melt fields and leaves the flow arrays empty.
 
-**Authors** · Mohammad Afzal Shadab, Steven D. Vance, Elizabeth A. Silber, Alvaro P. Crosta, Evan Carnahan, Jacob S. Jordan, and Marc Andre Hesse
+**Authors** - Mohammad Afzal Shadab, Steven D. Vance, Elizabeth A. Silber, Alvaro P. Crosta, Evan Carnahan, Jacob S. Jordan, and Marc Andre Hesse
 
 **License** · [MIT](LICENSE)
 

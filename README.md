@@ -12,12 +12,14 @@ The animations show saved simulations at permeability coefficients of **1.85 × 
 
 ### SI_Video1 - Manannán crater, Europa
 
-https://github.com/user-attachments/assets/ff8ca697-3fcf-410b-8e23-c26376130590
+
+https://github.com/user-attachments/assets/cc3ac054-2edf-4dd7-8d82-fc684a23c191
+
 
 ### SI_Video2 - Selk crater, Titan
 
-https://github.com/user-attachments/assets/dadd7154-0866-4ddb-80a4-94be5c32ebb4
 
+https://github.com/user-attachments/assets/c7b781aa-34a8-447c-9db3-3ffde9d865fa
 
 
 ## Model and inputs
